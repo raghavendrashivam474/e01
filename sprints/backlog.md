@@ -11,7 +11,7 @@ This backlog tracks planned sprints, newly discovered tasks, and pending archite
 | Sprint | Title | Status | Purpose |
 | :--- | :--- | :--- | :--- |
 | **E01-S00** | Project Governance & Sprint Foundation | Completed | Establish lightweight engineering governance, sprint workflow, and repository discipline. |
-| **E01-S01** | First Working Slice | In Progress | Deliver the first functional, locally runnable E01 application: project-aware knowledge capture, global cross-project text search, entry inspection, and persistent local storage, with a narrowly scoped ADR-recorded technology decision. |
+| **E01-S01** | First Working Slice | Completed | Deliver the first functional, locally runnable E01 application: project-aware knowledge capture, global cross-project text search, entry inspection, and persistent local storage, with a narrowly scoped ADR-recorded technology decision. |
 | **E01-S02** | Existing Technology Audit | Proposed | Evaluate existing libraries, algorithms, and tools before selecting the initial technology stack. |
 | **E01-S03** | Project Structure | Proposed | Establish the initial application structure after the preceding decisions. |
 
@@ -25,7 +25,9 @@ Record out-of-scope tasks or technical improvements discovered during active spr
 
 | ID | Discovered In | Description | Status |
 | :--- | :--- | :--- | :--- |
-| *None* | — | — | — |
+| **DISC-001** | E01-S01 | Evaluate SQLite FTS5 / Unicode tokenizers for full Unicode case-folding and ranked keyword retrieval. | Proposed |
+| **DISC-002** | E01-S01 | Explore explicit cross-project relationship linking between knowledge items. | Proposed |
+| **DISC-003** | E01-S01 | Evaluate hybrid / vector retrieval benchmarks against the deterministic S01 baseline. | Proposed |
 
 ---
 
