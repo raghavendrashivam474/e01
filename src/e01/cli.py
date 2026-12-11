@@ -47,8 +47,22 @@ def build_parser() -> argparse.ArgumentParser:
 
     project_subparsers.add_parser("list", help="List all registered projects.")
 
-    # --- item / search (wired in Blocks 4 and 5) -----------------------------
-    subparsers.add_parser("item", help="Capture, list, and inspect knowledge entries.")
+    # --- item (Block 4) -----------------------------------------------------
+    item_parser = subparsers.add_parser("item", help="Capture, list, and inspect knowledge entries.")
+    item_subparsers = item_parser.add_subparsers(dest="item_command", required=True)
+
+    item_add = item_subparsers.add_parser("add", help="Add a new knowledge entry.")
+    item_add.add_argument("--project", required=True, help="Target project name.")
+    item_add.add_argument("--title", default=None, help="Knowledge entry title (prompted if omitted).")
+    item_add.add_argument("--content", default=None, help="Knowledge entry content (prompted if omitted).")
+
+    item_list = item_subparsers.add_parser("list", help="List knowledge entries for a project.")
+    item_list.add_argument("--project", required=True, help="Target project name.")
+
+    item_show = item_subparsers.add_parser("show", help="Inspect a knowledge entry by ID.")
+    item_show.add_argument("entry_id", help="Knowledge entry identifier (e.g. K-001).")
+
+    # --- search (wired in Block 5) ------------------------------------------
     subparsers.add_parser("search", help="Search knowledge entries across projects.")
 
     return parser
@@ -91,6 +105,71 @@ def _handle_project_command(args: argparse.Namespace) -> int:
     return 2
 
 
+def _handle_item_command(args: argparse.Namespace) -> int:
+    """Execute 'item' subcommands: add, list, show."""
+    if args.item_command == "add":
+        title = args.title
+        content = args.content
+
+        if title is None:
+            title = input("Title: ")
+        if content is None:
+            content = input("Content: ")
+
+        conn = init_db(args.db_path)
+        try:
+            item = repository.create_knowledge_item(
+                conn,
+                project_name=args.project,
+                title=title,
+                content=content,
+            )
+        finally:
+            conn.close()
+
+        print(f"Knowledge entry created: {item.entry_code}")
+        print(f"Project: {item.project_name}")
+        print(f"Title: {item.title}")
+        return 0
+
+    if args.item_command == "list":
+        conn = init_db(args.db_path)
+        try:
+            items = repository.list_knowledge_items_by_project(conn, args.project)
+        finally:
+            conn.close()
+
+        if not items:
+            print(f"No knowledge entries found for project '{args.project}'.")
+            return 0
+
+        count = len(items)
+        print(f"{count} knowledge entr{'ies' if count != 1 else 'y'} for project '{args.project}':")
+        print()
+        for item in items:
+            print(f"{item.entry_code}: {item.title}")
+            print(f"  created: {item.created_at}")
+        return 0
+
+    if args.item_command == "show":
+        conn = init_db(args.db_path)
+        try:
+            item = repository.get_knowledge_item(conn, args.entry_id)
+        finally:
+            conn.close()
+
+        print(f"Entry: {item.entry_code}")
+        print(f"Project: {item.project_name}")
+        print(f"Title: {item.title}")
+        print(f"Created: {item.created_at}")
+        print(f"Updated: {item.updated_at}")
+        print()
+        print(item.content)
+        return 0
+
+    return 2
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """Execute the E01 CLI and return an exit status code."""
     parser = build_parser()
@@ -104,11 +183,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.command == "project":
             return _handle_project_command(args)
         if args.command == "item":
-            print(
-                "Error: 'item' commands are not implemented yet (planned in E01-S01 Block 4).",
-                file=sys.stderr,
-            )
-            return 2
+            return _handle_item_command(args)
         if args.command == "search":
             print(
                 "Error: 'search' is not implemented yet (planned in E01-S01 Block 5).",
