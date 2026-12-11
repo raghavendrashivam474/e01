@@ -35,4 +35,4 @@ Record candidate architectural changes requiring review and an Architecture Deci
 
 | Proposal | Summary | Target ADR | Status |
 | :--- | :--- | :--- | :--- |
-| *None* | — | — | — |
+| **Initial E01-S01 Stack** | Python 3.10+ stdlib (rgparse, sqlite3, unittest), explicit src/ execution, PRAGMA foreign_keys = ON, PRAGMA user_version, and literal escaped ASCII case-insensitive substring search. | [ADR-001](../docs/decisions/ADR-001-initial-technology-selection.md) | Accepted |
