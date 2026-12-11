@@ -62,8 +62,10 @@ def build_parser() -> argparse.ArgumentParser:
     item_show = item_subparsers.add_parser("show", help="Inspect a knowledge entry by ID.")
     item_show.add_argument("entry_id", help="Knowledge entry identifier (e.g. K-001).")
 
-    # --- search (wired in Block 5) ------------------------------------------
-    subparsers.add_parser("search", help="Search knowledge entries across projects.")
+    # --- search (Block 5) ---------------------------------------------------
+    search_parser = subparsers.add_parser("search", help="Search knowledge entries across projects.")
+    search_parser.add_argument("query", help="Text search query.")
+    search_parser.add_argument("--project", default=None, help="Optional project name filter.")
 
     return parser
 
@@ -170,6 +172,35 @@ def _handle_item_command(args: argparse.Namespace) -> int:
     return 2
 
 
+def _handle_search_command(args: argparse.Namespace) -> int:
+    """Execute 'search' command across projects or filtered by project."""
+    conn = init_db(args.db_path)
+    try:
+        results = repository.search_knowledge_items(
+            conn,
+            query=args.query,
+            project_name=args.project,
+        )
+    finally:
+        conn.close()
+
+    scope_desc = f" in project '{args.project}'" if args.project else ""
+    if not results:
+        print(f"No results found for '{args.query}'{scope_desc}.")
+        return 0
+
+    count = len(results)
+    print(f"{count} result{'s' if count != 1 else ''} found.")
+    print()
+    for res in results:
+        print(f"{res.entry_code} | {res.project_name}")
+        print(res.title)
+        if res.snippet and res.snippet != res.title:
+            print(f"  {res.snippet}")
+        print()
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """Execute the E01 CLI and return an exit status code."""
     parser = build_parser()
@@ -185,11 +216,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.command == "item":
             return _handle_item_command(args)
         if args.command == "search":
-            print(
-                "Error: 'search' is not implemented yet (planned in E01-S01 Block 5).",
-                file=sys.stderr,
-            )
-            return 2
+            return _handle_search_command(args)
     except E01Error as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

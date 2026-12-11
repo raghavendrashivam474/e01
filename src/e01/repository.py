@@ -25,6 +25,39 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _escape_like_pattern(text: str) -> str:
+    """Escape LIKE wildcard characters for literal substring matching with ESCAPE '\\'."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _extract_snippet(content: str, query: str, max_length: int = 120) -> str:
+    """Extract a concise readable snippet from content around query match, if possible."""
+    clean_content = " ".join(content.split())
+    if not clean_content:
+        return ""
+
+    lower_content = clean_content.lower()
+    lower_query = query.lower()
+    idx = lower_content.find(lower_query)
+
+    if idx == -1:
+        # If match was in title or not found in single-line content, return prefix
+        if len(clean_content) <= max_length:
+            return clean_content
+        return clean_content[:max_length].rstrip() + "..."
+
+    # Center snippet around match
+    start = max(0, idx - 40)
+    end = min(len(clean_content), idx + len(query) + 60)
+
+    snippet = clean_content[start:end].strip()
+    if start > 0:
+        snippet = "..." + snippet
+    if end < len(clean_content):
+        snippet = snippet + "..."
+    return snippet
+
+
 # =============================================================================
 # Projects
 # =============================================================================
@@ -115,11 +148,7 @@ def create_knowledge_item(
     title: Optional[str],
     content: Optional[str],
 ) -> KnowledgeItem:
-    """Create a new knowledge entry associated with a project.
-
-    Generates a stable sequential entry code (K-001, K-002, etc.) and enforces
-    foreign key integrity against the projects table.
-    """
+    """Create a new knowledge entry associated with a project."""
     if project_name is None or not project_name.strip():
         raise ValidationError("Project name is required.")
     project = get_project_by_name(conn, project_name)
@@ -137,7 +166,6 @@ def create_knowledge_item(
     now = _utc_now_iso()
 
     with conn:
-        # Determine next sequential identifier
         max_id_row = conn.execute("SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM knowledge_items").fetchone()
         next_id = int(max_id_row["next_id"])
         entry_code = f"K-{next_id:03d}"
@@ -150,7 +178,6 @@ def create_knowledge_item(
             (entry_code, project.id, cleaned_title, cleaned_content, now, now),
         )
         item_id = int(cursor.lastrowid)
-        # Ensure entry code matches actual inserted ID if concurrent insert shifted sequence
         if item_id != next_id:
             entry_code = f"K-{item_id:03d}"
             conn.execute(
@@ -243,3 +270,65 @@ def get_knowledge_item(
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
+
+
+# =============================================================================
+# Deterministic Search
+# =============================================================================
+
+def search_knowledge_items(
+    conn: sqlite3.Connection,
+    query: Optional[str],
+    project_name: Optional[str] = None,
+) -> List[SearchResult]:
+    """Search knowledge entries across all projects or within a single project.
+
+    Uses parameterized SQLite LIKE with ESCAPE '\\' for deterministic ASCII
+    case-insensitive matching across title and content.
+    """
+    if query is None or not query.strip():
+        raise ValidationError("Search query cannot be empty or whitespace-only.")
+
+    cleaned_query = query.strip()
+    escaped = _escape_like_pattern(cleaned_query)
+    pattern = f"%{escaped}%"
+
+    target_project_id: Optional[int] = None
+    if project_name is not None and project_name.strip():
+        project = get_project_by_name(conn, project_name)
+        if project is None:
+            raise ProjectNotFoundError(f"Project '{project_name.strip()}' does not exist.")
+        target_project_id = project.id
+
+    if target_project_id is not None:
+        sql = """
+            SELECT k.entry_code, p.name AS project_name, k.title, k.content, k.created_at
+            FROM knowledge_items k
+            JOIN projects p ON k.project_id = p.id
+            WHERE (k.title LIKE ? ESCAPE '\\' OR k.content LIKE ? ESCAPE '\\')
+              AND k.project_id = ?
+            ORDER BY k.id ASC
+        """
+        params = (pattern, pattern, target_project_id)
+    else:
+        sql = """
+            SELECT k.entry_code, p.name AS project_name, k.title, k.content, k.created_at
+            FROM knowledge_items k
+            JOIN projects p ON k.project_id = p.id
+            WHERE (k.title LIKE ? ESCAPE '\\' OR k.content LIKE ? ESCAPE '\\')
+            ORDER BY k.id ASC
+        """
+        params = (pattern, pattern)
+
+    rows = conn.execute(sql, params).fetchall()
+
+    return [
+        SearchResult(
+            entry_code=row["entry_code"],
+            project_name=row["project_name"],
+            title=row["title"],
+            snippet=_extract_snippet(row["content"], cleaned_query),
+            created_at=row["created_at"],
+        )
+        for row in rows
+    ]
