@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "e01"
+version = "0.1.0"
+description = "E01: Local-first connected knowledge exploration registry (v0.1)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+e01 = "e01.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
